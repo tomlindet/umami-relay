@@ -1,0 +1,78 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "umami-relay",
+  // Optional: pin if your login has access to multiple Cloudflare accounts.
+  "account_id": "REPLACE_WITH_YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-25",
+  // No public URL at all: other Workers reach it through a service binding only.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  // Umami on the homelab, reached through an existing Cloudflare Tunnel by a Workers VPC Service
+  // (type HTTP, host 127.0.0.1, HTTP port 3000; README "Reaching Umami: Workers VPC"). No public hostname.
+  // remote: `wrangler dev` uses the real service too, so it needs a login and the tunnel up.
+  "vpc_services": [
+    {
+      "binding": "UMAMI",
+      "service_id": "REPLACE_WITH_YOUR_VPC_SERVICE_ID",
+      "remote": true
+    }
+  ],
+  // Retries wait 30 s·2^(attempts-1), capped at 43200 s (the longest Queues delay): 30 attempts
+  // span about ten days. That stays under the queues' 14-day retention on purpose, because an
+  // expired message is deleted, not dead-lettered.
+  "queues": {
+    "producers": [
+      {
+        "binding": "EVENTS",
+        "queue": "umami-relay-events"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "umami-relay-events",
+        "max_batch_size": 100,
+        "max_batch_timeout": 5,
+        // One batch at a time: the homelab is small, and a backlog drains just as well in series.
+        "max_concurrency": 1,
+        "max_retries": 30,
+        "dead_letter_queue": "umami-relay-dlq"
+      },
+      // Exhausted messages, stored in D1 for a replay by hand (src/dead-letters.ts).
+      {
+        "queue": "umami-relay-dlq",
+        "max_batch_size": 100,
+        "max_batch_timeout": 30,
+        "max_concurrency": 1,
+        "max_retries": 10
+      }
+    ]
+  },
+  // Events Umami refused or that never got through (migrations/0001_failed_events.sql).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "umami-relay-failures",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Events per visitor IP: 20 every 10 s (README "Limits"). A circuit breaker against floods that no human
+  // reaches, not a data filter.
+  "ratelimits": [
+    {
+      "name": "RATE_LIMITER",
+      "namespace_id": "2001",
+      "simple": {
+        "limit": 20,
+        "period": 10
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+node_modules/
+.wrangler/
+dist/
+coverage/
+
+# Local Cloudflare config (copy from wrangler.example.jsonc)
+wrangler.jsonc
+
+# Secrets
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+
+# Logs & OS/editor cruft
+*.log
+.DS_Store
+.vscode/
+.idea/
+
+# Local AI agent instructions
+AGENTS.md
+CLAUDE.md
+GEMINI.md
